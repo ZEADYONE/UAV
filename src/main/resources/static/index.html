@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UAV Blockchain Audit Dashboard</title>
+    <style>
+        :root {
+            --bg: #0f1117;
+            --panel: #1a1d2e;
+            --border: #2d3154;
+            --text: #e2e8f0;
+            --muted: #8892a4;
+            --green: #22c55e;
+            --red: #ef4444;
+            --yellow: #eab308;
+            --blue: #3b82f6;
+            --purple: #a855f7;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Segoe UI', sans-serif;
+            padding: 20px;
+        }
+
+        h1 {
+            font-size: 1.4rem;
+            color: var(--blue);
+            margin-bottom: 20px;
+        }
+
+        h1 span {
+            color: var(--purple);
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 16px;
+        }
+
+        .panel {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 16px;
+        }
+
+        .panel h3 {
+            font-size: 0.85rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 12px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.82rem;
+        }
+
+        th {
+            color: var(--muted);
+            font-weight: 500;
+            text-align: left;
+            padding: 6px 8px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        td {
+            padding: 6px 8px;
+            border-bottom: 1px solid var(--border);
+            font-family: monospace;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 10px;
+            border-radius: 20px;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+
+        .badge-ok {
+            background: #14532d;
+            color: var(--green);
+        }
+
+        .badge-bad {
+            background: #450a0a;
+            color: var(--red);
+        }
+
+        .badge-chain {
+            background: #1e1b4b;
+            color: var(--purple);
+        }
+
+        .actions {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.88rem;
+            font-weight: 600;
+            transition: opacity 0.2s;
+        }
+
+        button:hover {
+            opacity: 0.85;
+        }
+
+        .btn-check {
+            background: var(--blue);
+            color: #fff;
+        }
+
+        .btn-attack {
+            background: var(--red);
+            color: #fff;
+        }
+
+        .btn-refresh {
+            background: #374151;
+            color: var(--text);
+        }
+
+        .btn-verify {
+            background: var(--purple);
+            color: #fff;
+        }
+
+        /* ✅ FIX 3: attack-panel dùng class thay vì inline style conflict */
+        .attack-panel {
+            display: none;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .attack-panel.visible {
+            display: flex;
+        }
+
+        .integrity-box {
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+            margin-bottom: 16px;
+            transition: all 0.4s;
+        }
+
+        .integrity-ok {
+            background: #052e16;
+            border: 2px solid var(--green);
+        }
+
+        .integrity-bad {
+            background: #450a0a;
+            border: 2px solid var(--red);
+            animation: pulse 1s infinite;
+        }
+
+        .integrity-pending {
+            background: #1c1917;
+            border: 2px solid var(--muted);
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                opacity: 1
+            }
+
+            50% {
+                opacity: 0.7
+            }
+        }
+
+        .integrity-box h2 {
+            font-size: 1.8rem;
+            margin-bottom: 8px;
+        }
+
+        .hash-row {
+            font-size: 0.75rem;
+            font-family: monospace;
+            padding: 4px 8px;
+            margin-top: 4px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 6px;
+            word-break: break-all;
+        }
+
+        .hash-match {
+            color: var(--green);
+        }
+
+        .hash-mismatch {
+            color: var(--red);
+        }
+
+        .hash-neutral {
+            color: var(--muted);
+        }
+
+        .status-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 6px;
+        }
+
+        .dot-live {
+            background: var(--green);
+            box-shadow: 0 0 6px var(--green);
+            animation: blink 1.5s infinite;
+        }
+
+        @keyframes blink {
+
+            0%,
+            100% {
+                opacity: 1
+            }
+
+            50% {
+                opacity: 0.3
+            }
+        }
+
+        @keyframes highlight {
+            0% {
+                background: rgba(34, 197, 94, 0.4) !important;
+                transform: scale(1.02);
+            }
+
+            50% {
+                background: rgba(34, 197, 94, 0.2) !important;
+            }
+
+            100% {
+                background: transparent;
+                transform: scale(1);
+            }
+        }
+
+        input {
+            background: #0f1117;
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 0.88rem;
+            width: 130px;
+        }
+
+        .log {
+            font-family: monospace;
+            font-size: 0.78rem;
+            color: var(--muted);
+            max-height: 120px;
+            overflow-y: auto;
+            background: #0a0c14;
+            border-radius: 8px;
+            padding: 10px;
+        }
+
+        .log .ok {
+            color: var(--green);
+        }
+
+        .log .err {
+            color: var(--red);
+        }
+
+        .log .warn {
+            color: var(--yellow);
+        }
+
+        /* Batch verify section */
+        .verify-batch-row {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            margin-top: 12px;
+            flex-wrap: wrap;
+        }
+
+        .verify-result {
+            margin-top: 8px;
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 0.82rem;
+            font-family: monospace;
+            display: none;
+        }
+
+        .verify-result.ok {
+            background: #052e16;
+            border: 1px solid var(--green);
+            color: var(--green);
+        }
+
+        .verify-result.bad {
+            background: #450a0a;
+            border: 1px solid var(--red);
+            color: var(--red);
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>🚁 UAV Blockchain Audit <span>Dashboard</span></h1>
+
+    <!-- Integrity status box -->
+    <div id="integrity-box" class="integrity-box integrity-pending">
+        <h2 id="integrity-icon">🔎</h2>
+        <div id="integrity-status" style="font-size:1rem;font-weight:600;color:var(--muted)">Chưa kiểm tra</div>
+        <!-- ✅ FIX 4: thêm dòng info để hiện batchId khi OK -->
+        <div id="integrity-info" class="hash-row hash-neutral" style="display:none"></div>
+        <div class="hash-row hash-neutral" id="mysql-hash">MySQL Hash: —</div>
+        <div class="hash-row hash-neutral" id="chain-hash">Blockchain Hash: —</div>
+    </div>
+
+    <!-- Actions -->
+    <div class="actions">
+        <button class="btn-check" onclick="checkIntegrity()">🔍 Kiểm tra toàn vẹn</button>
+        <button class="btn-attack" onclick="toggleAttackPanel()">💀 Mô phỏng tấn công</button>
+        <button class="btn-refresh" onclick="loadData()">🔄 Làm mới</button>
+
+        <!-- ✅ FIX 3: dùng class .attack-panel thay vì inline display conflict -->
+        <div id="attack-inputs" class="attack-panel">
+            <span style="font-size:0.85rem;color:var(--muted)">Record ID:</span>
+            <input type="number" id="atk-id" value="1" style="width:70px">
+            <span style="font-size:0.85rem;color:var(--muted)">Lat mới:</span>
+            <input type="number" id="atk-lat" value="21.999999" step="0.000001">
+            <input type="number" id="atk-lng" value="105.999" step="0.000001" placeholder="Lng mới">
+            <button class="btn-attack" onclick="simulateAttack()">Thực hiện</button>
+        </div>
+    </div>
+
+    <!-- Data tables -->
+    <div class="grid">
+        <div class="panel">
+            <h3><span class="status-dot dot-live"></span>MySQL — Dữ liệu thô</h3>
+            <div style="overflow-x:auto">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>DroneID</th>
+                            <th>Lat</th>
+                            <th>Lng</th>
+                            <th>Alt</th>
+                            <th>Time</th>
+                            <th>Batched</th>
+                        </tr>
+                    </thead>
+                    <tbody id="mysql-table">
+                        <tr>
+                            <td colspan="7" style="color:var(--muted);text-align:center">Đang tải...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel">
+            <!-- ✅ FIX 4: thêm ô verify batch theo ID -->
+            <h3>⛓️ Blockchain — Audit Log</h3>
+            <div style="overflow-x:auto">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Batch ID</th>
+                            <th>Batch Time</th>
+                            <th>Root Hash</th>
+                            <th>Records</th>
+                            <th>TxHash</th>
+                        </tr>
+                    </thead>
+                    <tbody id="chain-table">
+                        <tr>
+                            <td colspan="5" style="color:var(--muted);text-align:center">Đang tải...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Verify batch cụ thể -->
+            <div class="verify-batch-row">
+                <span style="font-size:0.82rem;color:var(--muted)">Verify Batch ID:</span>
+                <input type="number" id="verify-batch-id" value="1" style="width:80px">
+                <button class="btn-verify" onclick="checkIntegrityByBatch()">🔐 Verify</button>
+            </div>
+            <div id="verify-result" class="verify-result"></div>
+        </div>
+    </div>
+
+    <!-- Activity log -->
+    <div class="panel">
+        <h3>📋 Activity Log</h3>
+        <div class="log" id="activity-log">
+            <div class="ok">[INFO] Dashboard khởi động</div>
+        </div>
+    </div>
+
+    <script>
+        const API = 'http://localhost:8080/api';
+
+        function log(msg, type = 'ok') {
+            const el = document.getElementById('activity-log');
+            const t = new Date().toLocaleTimeString('vi-VN');
+            el.innerHTML += `<div class="${type}">[${t}] ${msg}</div>`;
+            el.scrollTop = el.scrollHeight;
+        }
+
+        let lastMysqlCount = 0;
+        let lastAuditCount = 0;
+
+        // ✅ FIX 3: toggle bằng class thay vì inline style
+        function toggleAttackPanel() {
+            document.getElementById('attack-inputs').classList.toggle('visible');
+        }
+
+        async function loadData() {
+            // --- MySQL telemetry ---
+            try {
+                const res = await fetch(`${API}/uav/telemetry`);
+                const data = await res.json();
+                const tbody = document.getElementById('mysql-table');
+
+                if (!data || !data.length) {
+                    tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted);text-align:center">Đang chờ dữ liệu...</td></tr>';
+                    return;
+                }
+
+                const displayData = data.sort((a, b) => b.id - a.id).slice(0, 20);
+                const isNewData = data.length > lastMysqlCount;
+                lastMysqlCount = data.length;
+
+                tbody.innerHTML = displayData.map((r, idx) => {
+                    const timeStr = r.timestamp
+                        ? new Date(Number(r.timestamp)).toLocaleTimeString('vi-VN')
+                        : 'N/A';
+                    const isNew = idx === 0 && isNewData;
+                    const rowStyle = isNew ? 'background:rgba(34,197,94,0.15);animation:highlight 0.6s' : '';
+                    return `
+                    <tr style="${rowStyle}">
+                        <td>${r.id}</td>
+                        <td><strong>${r.droneId}</strong></td>
+                        <td style="color:${r.lat > 21.5 ? 'var(--text)' : 'var(--red)'}">${r.lat?.toFixed(6)}</td>
+                        <td>${r.lng?.toFixed(6)}</td>
+                        <td>${r.altitude?.toFixed(1)}m</td>
+                        <td style="font-size:0.8rem">${timeStr}</td>
+                        <td><span class="badge ${r.batched ? 'badge-chain' : 'badge-ok'}">${r.batched ? '⛓️' : '🟢'}</span></td>
+                    </tr>`;
+                }).join('');
+                log(`✅ MySQL: ${data.length} bản ghi (mới nhất: #${displayData[0].id})`);
+            } catch (e) {
+                log('❌ Lỗi tải MySQL: ' + e.message, 'err');
+            }
+
+            // --- Audit log ---
+            try {
+                const res = await fetch(`${API}/audit/logs`);
+                const data = await res.json();
+                const tbody = document.getElementById('chain-table');
+
+                if (!data || !data.length) {
+                    tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted);text-align:center">Chờ audit log...</td></tr>';
+                    return;
+                }
+
+                const displayData = data.sort((a, b) => b.id - a.id).slice(0, 10);
+                const isNewData = data.length > lastAuditCount;
+                lastAuditCount = data.length;
+
+                tbody.innerHTML = displayData.map((r, idx) => {
+                    // ✅ FIX 1: dùng r.batchTimestamp thay vì r.timestamp (khớp AuditLog domain)
+                    const timeStr = r.batchTimestamp
+                        ? new Date(Number(r.batchTimestamp)).toLocaleString('vi-VN')
+                        : 'N/A';
+                    const isNew = idx === 0 && isNewData;
+                    const rowStyle = isNew ? 'background:rgba(168,85,247,0.15);animation:highlight 0.6s' : '';
+                    return `
+                    <tr style="${rowStyle}">
+                        <td><strong style="color:var(--muted)">#${r.id}</strong></td>
+                        <td style="font-size:0.8rem">${timeStr}</td>
+                        <td style="color:var(--purple);font-weight:600">${r.rootHash?.substring(0, 14)}...</td>
+                        <td><strong style="color:var(--green)">${r.recordCount}</strong></td>
+                        <td style="color:var(--blue);font-size:0.8rem">${r.txHash?.substring(0, 12)}...</td>
+                    </tr>`;
+                }).join('');
+                log(`✅ Blockchain: ${data.length} batch logs (mới nhất: #${displayData[0].id})`);
+            } catch (e) {
+                log('❌ Lỗi tải audit log: ' + e.message, 'err');
+            }
+        }
+
+        // ✅ FIX 2 + FIX 4: xử lý đúng 3 shape response từ /check-integrity
+        // Shape 1 — NO_DATA:  { status, message }
+        // Shape 2 — TAMPERED (count): { status, message }
+        // Shape 3 — Normal:   { batchId, mysqlHash, blockchainHash, isIntact, status }
+        async function checkIntegrity() {
+            log('Đang kiểm tra toàn vẹn batch mới nhất...', 'warn');
+            try {
+                const res = await fetch(`${API}/audit/check-integrity`);
+                const data = await res.json();
+
+                const box = document.getElementById('integrity-box');
+                const icon = document.getElementById('integrity-icon');
+                const status = document.getElementById('integrity-status');
+                const info = document.getElementById('integrity-info');
+                const mysqlH = document.getElementById('mysql-hash');
+                const chainH = document.getElementById('chain-hash');
+
+                // Case 1: chưa có dữ liệu
+                if (data.status === 'NO_DATA') {
+                    box.className = 'integrity-box integrity-pending';
+                    icon.textContent = '⏳';
+                    status.textContent = data.message || 'Chưa có log blockchain nào';
+                    status.style.color = 'var(--muted)';
+                    info.style.display = 'none';
+                    mysqlH.textContent = 'MySQL Hash: —';
+                    chainH.textContent = 'Blockchain Hash: —';
+                    mysqlH.className = 'hash-row hash-neutral';
+                    chainH.className = 'hash-row hash-neutral';
+                    log('⏳ Chưa có audit log nào trong hệ thống', 'warn');
+                    return;
+                }
+
+                // Case 2: TAMPERED vì số lượng record lệch (response chỉ có status + message)
+                if (data.status === 'TAMPERED' && data.message) {
+                    box.className = 'integrity-box integrity-bad';
+                    icon.textContent = '🚨';
+                    status.textContent = 'PHÁT HIỆN GIẢ MẠO! ' + data.message;
+                    status.style.color = 'var(--red)';
+                    info.style.display = 'none';
+                    mysqlH.textContent = 'MySQL Hash: (không thể tính — số lượng record bị thay đổi)';
+                    chainH.textContent = 'Blockchain Hash: (lấy từ on-chain)';
+                    mysqlH.className = 'hash-row hash-mismatch';
+                    chainH.className = 'hash-row hash-mismatch';
+                    log('🚨 CẢNH BÁO: Số lượng record MySQL ≠ Blockchain! Bị xóa/thêm record!', 'err');
+                    return;
+                }
+
+                // Case 3: có đủ mysqlHash và blockchainHash — so sánh bình thường
+                // ✅ FIX 2: bỏ data.recordCount (endpoint không trả về), dùng data.batchId thay thế
+                mysqlH.textContent = 'MySQL Hash: ' + (data.mysqlHash || '—');
+                chainH.textContent = 'Blockchain Hash: ' + (data.blockchainHash || '—');
+
+                if (data.isIntact) {
+                    box.className = 'integrity-box integrity-ok';
+                    icon.textContent = '✅';
+                    status.textContent = 'DỮ LIỆU TOÀN VẸN';
+                    status.style.color = 'var(--green)';
+                    info.textContent = `Batch #${data.batchId} — Hash khớp hoàn toàn`;
+                    info.style.display = 'block';
+                    info.className = 'hash-row hash-match';
+                    mysqlH.className = 'hash-row hash-match';
+                    chainH.className = 'hash-row hash-match';
+                    log(`✅ Kiểm tra OK: Batch #${data.batchId} toàn vẹn`);
+                } else {
+                    box.className = 'integrity-box integrity-bad';
+                    icon.textContent = '🚨';
+                    status.textContent = 'PHÁT HIỆN GIẢ MẠO! DỮ LIỆU BỊ THAY ĐỔI!';
+                    status.style.color = 'var(--red)';
+                    info.textContent = `Batch #${data.batchId} — Hash KHÔNG KHỚP`;
+                    info.style.display = 'block';
+                    info.className = 'hash-row hash-mismatch';
+                    mysqlH.className = 'hash-row hash-mismatch';
+                    chainH.className = 'hash-row hash-mismatch';
+                    log('🚨 CẢNH BÁO: Hash MySQL ≠ Blockchain! Dữ liệu đã bị sửa!', 'err');
+                }
+            } catch (e) {
+                log('❌ Lỗi kiểm tra toàn vẹn: ' + e.message, 'err');
+            }
+        }
+
+        // ✅ Verify batch cụ thể — dùng endpoint /check-integrity/{batchId}
+        // Response: { batchId, mysqlHash, blockchainHash, isIntact, status, recordCount, txHash }
+        async function checkIntegrityByBatch() {
+            const batchId = document.getElementById('verify-batch-id').value;
+            if (!batchId) return;
+            log(`Đang verify Batch #${batchId} từ blockchain...`, 'warn');
+
+            const resultEl = document.getElementById('verify-result');
+            resultEl.style.display = 'none';
+
+            try {
+                const res = await fetch(`${API}/audit/check-integrity/${batchId}`);
+
+                if (res.status === 500 || res.status === 404) {
+                    resultEl.className = 'verify-result bad';
+                    resultEl.textContent = `❌ Batch #${batchId} không tồn tại`;
+                    resultEl.style.display = 'block';
+                    log(`❌ Batch #${batchId} không tìm thấy`, 'err');
+                    return;
+                }
+
+                const data = await res.json();
+
+                if (data.isIntact) {
+                    resultEl.className = 'verify-result ok';
+                    resultEl.innerHTML =
+                        `✅ Batch #${data.batchId} TOÀN VẸN — ${data.recordCount} records<br>` +
+                        `TxHash: ${data.txHash}<br>` +
+                        `MySQL:  ${data.mysqlHash?.substring(0, 20)}...<br>` +
+                        `Chain:  ${data.blockchainHash?.substring(0, 20)}...`;
+                    log(`✅ Batch #${batchId} toàn vẹn (${data.recordCount} records)`);
+                } else {
+                    resultEl.className = 'verify-result bad';
+                    resultEl.innerHTML =
+                        `🚨 Batch #${data.batchId} BỊ GIẢ MẠO!<br>` +
+                        `MySQL:  ${data.mysqlHash?.substring(0, 20)}...<br>` +
+                        `Chain:  ${data.blockchainHash?.substring(0, 20)}...`;
+                    log(`🚨 Batch #${batchId} bị giả mạo!`, 'err');
+                }
+                resultEl.style.display = 'block';
+            } catch (e) {
+                log('❌ Lỗi verify batch: ' + e.message, 'err');
+            }
+        }
+
+        async function simulateAttack() {
+            const id = document.getElementById('atk-id').value;
+            const lat = document.getElementById('atk-lat').value;
+            const lng = document.getElementById('atk-lng').value || '105.999';
+            log(`💀 Đang tấn công: sửa record #${id} → lat=${lat}, lng=${lng}`, 'warn');
+            try {
+                const res = await fetch(
+                    `${API}/audit/simulate-attack/${id}?newLat=${lat}&newLng=${lng}`,
+                    { method: 'POST' }
+                );
+                const data = await res.json();
+                log(`💀 Tấn công thành công: lat cũ=${data.oldLat} → mới=${data.newLat}`, 'err');
+                log('   → Bấm "Kiểm tra toàn vẹn" để phát hiện!', 'warn');
+                loadData();
+            } catch (e) {
+                log('❌ Lỗi simulate attack: ' + e.message, 'err');
+            }
+        }
+
+        // Auto refresh mỗi 2 giây
+        loadData();
+        setInterval(loadData, 2000);
+    </script>
+</body>
+
+</html>
