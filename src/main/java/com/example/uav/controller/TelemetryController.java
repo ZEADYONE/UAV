@@ -56,6 +56,10 @@ public class TelemetryController {
             }
 
             TelemetryRecord record = objectMapper.readValue(payloadStr, TelemetryRecord.class);
+            record.setBatched(false);
+
+            record.setRawPayload(payloadStr);
+            record.setSignature(signature);
 
             // 5. Kiểm tra Nonce (Chống Replay Attack)
             if (isReplayAttack(record)) {
@@ -92,9 +96,13 @@ public class TelemetryController {
     }
 
     private boolean isReplayAttack(TelemetryRecord record) {
-        // Tìm bản ghi gần nhất của droneId này
+        // Check 1: Nonce đã tồn tại chưa (chính xác hơn)
+        if (repo.existsByDroneIdAndNonce(record.getDroneId(), record.getNonce())) {
+            return true;
+        }
+        // Check 2: Nonce phải lớn hơn nonce hiện tại
         return repo.findFirstByDroneIdOrderByNonceDesc(record.getDroneId())
-                .map(lastRecord -> record.getNonce() <= lastRecord.getNonce())
+                .map(last -> record.getNonce() <= last.getNonce())
                 .orElse(false);
     }
 }

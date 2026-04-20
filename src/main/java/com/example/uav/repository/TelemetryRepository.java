@@ -30,4 +30,6 @@ public interface TelemetryRepository extends JpaRepository<TelemetryRecord, Long
     List<TelemetryRecord> findByBatchedTrueOrderByIdDesc();
 
     Optional<TelemetryRecord> findFirstByDroneIdOrderByNonceDesc(String droneId);
+
+    boolean existsByDroneIdAndNonce(String droneId, Long nonce);
 }

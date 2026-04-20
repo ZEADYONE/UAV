@@ -49,4 +49,9 @@ public class TelemetryRecord {
     @CreationTimestamp
     private LocalDateTime createdAt;
 
+    @Column(columnDefinition = "TEXT")
+    private String rawPayload; // Lưu lại chuỗi JSON gốc do Python gửi lên
+
+    @Column(length = 255)
+    private String signature; // Lưu lại chữ ký ECDSA
 }

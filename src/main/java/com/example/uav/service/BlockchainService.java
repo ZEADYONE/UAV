@@ -8,10 +8,12 @@ import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.web3j.abi.EventEncoder;
 import org.web3j.abi.FunctionEncoder;
 import org.web3j.abi.FunctionReturnDecoder;
 import org.web3j.abi.TypeReference;
 import org.web3j.abi.datatypes.Address;
+import org.web3j.abi.datatypes.Event;
 import org.web3j.abi.datatypes.Function;
 import org.web3j.abi.datatypes.Type;
 import org.web3j.abi.datatypes.generated.Bytes32;
@@ -69,7 +71,8 @@ public class BlockchainService {
                                 Arrays.asList(
                                                 new Uint256(timestampBigInt),
                                                 new Bytes32(rootHashBytes),
-                                                new Uint256(BigInteger.valueOf(recordCount)) // ✅
+                                                new org.web3j.abi.datatypes.generated.Uint32(
+                                                                BigInteger.valueOf(recordCount)) // Đã sửa
                                 ),
                                 Collections.emptyList());
                 String encodedFunction = FunctionEncoder.encode(function);
@@ -106,15 +109,15 @@ public class BlockchainService {
                                 Collections.emptyList(),
                                 Arrays.asList(
                                                 new TypeReference<Uint256>() {
-                                                }, // 0: batchTimestamp
+                                                },
                                                 new TypeReference<Bytes32>() {
-                                                }, // 1: rootHash
+                                                },
                                                 new TypeReference<Address>() {
-                                                }, // 2: submitter
+                                                },
                                                 new TypeReference<Uint256>() {
-                                                }, // 3: blockTime
-                                                new TypeReference<Uint256>() {
-                                                } // 4: recordCount (MỚI)
+                                                },
+                                                new TypeReference<org.web3j.abi.datatypes.generated.Uint32>() {
+                                                } // Đã sửa
                                 ));
                 String encodedFunction = FunctionEncoder.encode(function);
 
@@ -136,46 +139,51 @@ public class BlockchainService {
                 );
         }
 
-        // Đọc receipt → lấy event log → decode rootHash
-        /**
-         * ✅ BUG FIX: Layout của event data (non-indexed fields):
-         *
-         * Event: RootHashStored(
-         * uint256 indexed index, → topics[1]
-         * uint256 indexed batchTimestamp, → topics[2]
-         * bytes32 rootHash, → data[0..31] ← substring(2, 66)
-         * uint256 recordCount, → data[32..63] ← substring(66, 130)
-         * address indexed submitter → topics[3]
-         * )
-         *
-         * Code cũ: data.substring(66, 130) → trả về recordCount (SAI!)
-         * Code mới: data.substring(2, 66) → trả về rootHash (ĐÚNG)
-         */
         public String getRootHashByTxHash(String txHash) throws Exception {
-                EthGetTransactionReceipt receiptResponse = web3j
-                                .ethGetTransactionReceipt(txHash).send();
-
+                EthGetTransactionReceipt receiptResponse = web3j.ethGetTransactionReceipt(txHash).send();
                 TransactionReceipt receipt = receiptResponse.getTransactionReceipt()
                                 .orElseThrow(() -> new RuntimeException(
-                                                "Transaction không tìm thấy trên blockchain: " + txHash));
+                                                "Transaction chưa được mine hoặc không tìm thấy: " + txHash));
 
                 List<Log> logs = receipt.getLogs();
                 if (logs == null || logs.isEmpty()) {
-                        throw new RuntimeException("Transaction receipt không có event log: " + txHash);
+                        throw new RuntimeException("Transaction không có event log: " + txHash);
                 }
 
-                // Lấy event log đầu tiên (chính là RootHashStored)
-                String data = logs.get(0).getData();
+                // Định nghĩa chính xác cấu trúc Event từ Solidity
+                Event event = new Event("RootHashStored",
+                                Arrays.asList(
+                                                new TypeReference<Uint256>(true) {
+                                                }, // indexed index
+                                                new TypeReference<Uint256>(true) {
+                                                }, // indexed batchTimestamp
+                                                new TypeReference<Bytes32>() {
+                                                }, // rootHash (non-indexed)
+                                                new TypeReference<org.web3j.abi.datatypes.generated.Uint32>() {
+                                                }, // recordCount (non-indexed)
+                                                new TypeReference<Address>(true) {
+                                                } // indexed submitter
+                                ));
 
-                // data bắt đầu bằng "0x", sau đó:
-                // chars 2..65 (64 hex chars = 32 bytes) → rootHash (bytes32) ← ĐÚNG
-                // chars 66..129 (64 hex chars = 32 bytes) → recordCount (uint256)
-                if (data == null || data.length() < 130) {
-                        throw new RuntimeException("Event data không đủ độ dài: " + data);
+                String eventSignature = EventEncoder.encode(event);
+
+                for (Log logData : logs) {
+                        if (logData.getTopics().isEmpty() || !logData.getTopics().get(0).equals(eventSignature)) {
+                                continue; // Bỏ qua nếu không khớp Signature
+                        }
+
+                        // Decode phần Data không được index
+                        List<Type> nonIndexedValues = FunctionReturnDecoder.decode(logData.getData(),
+                                        event.getNonIndexedParameters());
+
+                        if (nonIndexedValues != null && nonIndexedValues.size() >= 2) {
+                                byte[] hashBytes = (byte[]) nonIndexedValues.get(0).getValue();
+                                String rootHash = Numeric.toHexString(hashBytes);
+                                log.info("[BLOCKCHAIN] Decode Event thành công rootHash={}", rootHash);
+                                return rootHash;
+                        }
                 }
 
-                String rootHash = "0x" + data.substring(2, 66);
-                log.info("[BLOCKCHAIN] Đọc rootHash từ txHash={}: {}", txHash, rootHash);
-                return rootHash;
+                throw new RuntimeException("Không tìm thấy dữ liệu hợp lệ trong Event Log!");
         }
 }

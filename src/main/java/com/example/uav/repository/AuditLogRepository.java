@@ -16,4 +16,6 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
 
     // Lấy toàn bộ log cho Dashboard (sắp xếp mới nhất trước)
     List<AuditLog> findAllByOrderByIdDesc();
+
+    Optional<AuditLog> findByRootHash(String rootHash);
 }

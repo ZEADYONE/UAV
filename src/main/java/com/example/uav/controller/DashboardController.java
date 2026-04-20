@@ -1,5 +1,6 @@
 package com.example.uav.controller;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -40,34 +41,40 @@ public class DashboardController {
         // Kiểm tra toàn vẹn: Tính lại Merkle Root cho batch mới nhất
         @GetMapping("/check-integrity")
         public Map<String, Object> checkIntegrity() throws Exception {
-                // 1. Lấy rootHash trực tiếp TỪ BLOCKCHAIN
+                // 1. Lấy dữ liệu thật từ mạng lưới Blockchain (Gốc)
                 Map<String, String> blockchainData = blockchainService.getLatestRecord();
                 String blockchainHash = blockchainData.get("rootHash");
                 int expectedRecordCount = Integer.parseInt(blockchainData.get("recordCount"));
 
-                // Lấy batch mới nhất trong MySQL đã được đánh dấu là lên chuỗi thành công
-                Optional<AuditLog> latestLogOpt = auditLogRepository.findTopByOrderByIdDesc();
-                if (latestLogOpt.isEmpty()) {
-                        return Map.of("status", "NO_DATA", "message", "Chưa có log blockchain nào");
+                // 2. Truy vấn ngược Database xem bản ghi nào khớp với Blockchain
+                Optional<AuditLog> logOpt = auditLogRepository.findByRootHash(blockchainHash);
+                if (logOpt.isEmpty()) {
+                        return Map.of("status", "SYNC_ERROR", "message",
+                                        "Blockchain có bản ghi mới nhưng DB không tìm thấy (lỗi đồng bộ).");
                 }
-                AuditLog latestLog = latestLogOpt.get();
+                AuditLog targetLog = logOpt.get();
 
-                // 2. Lấy data từ MySQL để tính toán lại
+                // 3. Lấy dữ liệu Telemetry của đúng batch đó
                 List<TelemetryRecord> targetBatch = telemetryRepo
-                                .findByBatchIdOrderByTimestampAscIdAsc(latestLog.getId());
+                                .findByBatchIdOrderByTimestampAscIdAsc(targetLog.getId());
 
+                // 4. Validate đếm số lượng (Chống xóa/thêm lậu data)
                 if (targetBatch.size() != expectedRecordCount) {
-                        return Map.of("status", "TAMPERED", "message", "Số lượng bị thay đổi!");
+                        return Map.of(
+                                        "status", "TAMPERED",
+                                        "message", "Số lượng bản ghi bị thay đổi!",
+                                        "expected", expectedRecordCount,
+                                        "actual", targetBatch.size());
                 }
 
-                // 3. So sánh Hash MySQL (vừa tính) với Hash từ BLOCKCHAIN
+                // 5. Tính toán Merkle Root
                 String recomputedHash = merkleService.computeMerkleRoot(targetBatch);
                 boolean isIntact = recomputedHash.equalsIgnoreCase(blockchainHash);
 
                 return Map.of(
-                                "batchId", latestLog.getId(),
+                                "batchId", targetLog.getId(),
                                 "mysqlHash", recomputedHash,
-                                "blockchainHash", blockchainHash, // Cái này giờ là hàng thật 100% từ mạng lưới
+                                "blockchainHash", blockchainHash,
                                 "isIntact", isIntact,
                                 "status", isIntact ? "OK" : "TAMPERED");
         }
