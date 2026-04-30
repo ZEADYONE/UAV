@@ -37,6 +37,10 @@ public class TelemetryController {
         try {
             String decryptedJson = securityService.decryptAES(encryptedData);
             JsonNode rootNode = objectMapper.readTree(decryptedJson);
+            System.out.println("DAY LA TRUOC GIA MA" + encryptedData);
+            System.out.println();
+            System.out.println("DAY LA SAU GIAI MA" + decryptedJson);
+            System.out.println();
 
             String payloadStr = rootNode.get("payload").asText();
             String signature = rootNode.get("signature").asText();

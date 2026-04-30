@@ -4,6 +4,7 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import org.bouncycastle.util.encoders.Hex;
@@ -24,13 +25,20 @@ public class SecurityService {
     public String decryptAES(String encryptedData) throws Exception {
         String[] parts = encryptedData.split(":");
         byte[] iv = Hex.decode(parts[0]);
-        byte[] ciphertext = Hex.decode(parts[1]);
+        // Mảng byte này đang chứa cả Ciphertext và Tag (do Python nối vào)
+        byte[] ciphertextWithTag = Hex.decode(parts[1]);
 
         SecretKeySpec keySpec = new SecretKeySpec(AES_KEY.getBytes(StandardCharsets.UTF_8), "AES");
-        Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
-        cipher.init(Cipher.DECRYPT_MODE, keySpec, new IvParameterSpec(iv));
 
-        return new String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8);
+        // Đổi sang chế độ GCM và không dùng Padding
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+
+        // Cấu hình GCM với độ dài Tag là 128 bit và truyền vào IV (12 bytes)
+        GCMParameterSpec gcmSpec = new GCMParameterSpec(128, iv);
+        cipher.init(Cipher.DECRYPT_MODE, keySpec, gcmSpec);
+
+        // Java sẽ tự động bóc tách Tag ở cuối mảng byte ra để xác thực toàn vẹn
+        return new String(cipher.doFinal(ciphertextWithTag), StandardCharsets.UTF_8);
     }
 
     public boolean verifySignature(String rawData, String signatureHex, String address) {

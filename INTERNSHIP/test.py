@@ -40,20 +40,25 @@ AES_KEY = os.environ.get("AES_KEY", "12345678901234567890123456789012").encode()
 
 # ================== FUNCTIONS ==================
 
-def encrypt_aes_cbc(plaintext: str):
+def encrypt_aes_gcm(plaintext: str):
     """
-    Mã hóa AES-256 CBC có Padding.
-    Khớp với Cipher.getInstance("AES/CBC/PKCS5Padding") bên Java.
+    Mã hóa AES-256 GCM (Không cần Padding).
+    Khớp với Cipher.getInstance("AES/GCM/NoPadding") bên Java.
     """
-    iv = os.urandom(16)
-    padder = padding.PKCS7(128).padder()
-    padded_data = padder.update(plaintext.encode()) + padder.finalize()
+    # Khuyến nghị dùng IV 12 bytes cho GCM
+    iv = os.urandom(12) 
     
-    cipher = Cipher(algorithms.AES(AES_KEY), modes.CBC(iv))
+    cipher = Cipher(algorithms.AES(AES_KEY), modes.GCM(iv))
     encryptor = cipher.encryptor()
     
-    ciphertext = encryptor.update(padded_data) + encryptor.finalize()
-    return iv.hex() + ":" + ciphertext.hex()
+    # GCM là stream cipher nên không cần padding
+    ciphertext = encryptor.update(plaintext.encode()) + encryptor.finalize()
+    
+    # Lấy Auth Tag (16 bytes mặc định) do GCM sinh ra
+    tag = encryptor.tag
+    
+    # Gộp iv và (ciphertext + tag) để Java giải mã nguyên khối
+    return iv.hex() + ":" + (ciphertext + tag).hex()
 
 def sign_payload(data_string: str):
     """Ký theo chuẩn Ethereum (ECDSA secp256k1)"""
@@ -114,10 +119,11 @@ try:
             "address": WALLET_ADDRESS
         }
 
-        # 3. Mã hóa toàn bộ Package bằng AES-CBC
-        encrypted_payload = encrypt_aes_cbc(json.dumps(full_package))
-
+        print("DAY LA TRUOC MA HOA" +json.dumps(full_package))  # In ra payload trước khi mã hóa để debug
+        # 3. Mã hóa toàn bộ Package bằng AES-GCM
+        encrypted_payload = encrypt_aes_gcm(json.dumps(full_package))
         # 4. Gửi lên Spring Boot
+        print("DAY LA SAU KHI MA HOA" + encrypted_payload)
         try:
             r = requests.post(
                 SPRING_BOOT_URL,
