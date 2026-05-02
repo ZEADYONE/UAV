@@ -36,12 +36,11 @@ public class ForensicService {
     private final UavRegistryRepository registryRepo;
     private final ObjectMapper objectMapper;
 
-    // Tiêm EntityManager để xử lý triệt để vấn đề Cache của Hibernate
     @PersistenceContext
     private EntityManager entityManager;
 
     /**
-     * 1. TẦM VĨ MÔ (MACRO SCAN): Phát hiện Batch bị lỗi bằng Merkle Tree
+    Phát hiện Batch bị lỗi bằng Merkle Tree
      */
     public List<Map<String, Object>> scanAllBatches() {
         entityManager.clear();
@@ -72,9 +71,7 @@ public class ForensicService {
                     corruptedBatches.add(report);
                 }
             } catch (RuntimeException e) {
-                // SỬA Ở ĐÂY: KHÔNG add vào corruptedBatches nữa
                 if (e.getMessage() != null && e.getMessage().contains("chưa được mine")) {
-                    // Chỉ in ra console để Dev biết hệ thống vẫn đang hoạt động bình thường
                     log.warn("[PENDING] Batch ID {} đang chờ mạng lưới Blockchain xác nhận...", logEntry.getId());
                 } else {
                     log.error("Lỗi khi quét Batch ID {}: {}", logEntry.getId(), e.getMessage());
@@ -87,11 +84,9 @@ public class ForensicService {
     }
 
     /**
-     * 2. TẦM VI MÔ (MICRO SCAN): Truy tìm chính xác dòng bị sửa bằng ECDSA & Đối
-     * chiếu Data
+    Truy tìm chính xác dòng bị sửa bằng ECDSA & Đối
      */
     public List<Map<String, Object>> findTamperedRecordsInBatch(Long batchId) {
-        // Ép xóa L1 Cache của JPA để luôn lấy data tươi mới
         entityManager.clear();
 
         List<Map<String, Object>> tamperedRecords = new ArrayList<>();
@@ -116,16 +111,16 @@ public class ForensicService {
                 if (uav == null) {
                     issueReason = "UAV không tồn tại trong danh sách Whitelist";
                 } else {
-                    String expectedAddress = uav.getPublicAddress();
+                    String expectedPublicKey = uav.getPublicKey();
 
-                    // CHỐT 1: Chữ ký có hợp lệ với dữ liệu thô không?
-                    boolean isSignatureValid = securityService.verifySignature(record.getRawPayload(),
-                            record.getSignature(), expectedAddress);
+                    boolean isSignatureValid = securityService.verifyStandardSignature(
+                            record.getRawPayload(),
+                            record.getSignature(),
+                            expectedPublicKey);
 
                     if (!isSignatureValid) {
                         issueReason = "Chữ ký giả mạo! RawPayload đã bị can thiệp.";
                     } else {
-                        // CHỐT 2: Đối chiếu chéo RawPayload và CÁC CỘT QUAN TRỌNG TRONG DB
                         // CHỐT 2: Đối chiếu chéo RawPayload và CÁC CỘT QUAN TRỌNG TRONG DB
                         try {
                             TelemetryRecord originalData = objectMapper.readValue(record.getRawPayload(),

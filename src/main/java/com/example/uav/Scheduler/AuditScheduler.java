@@ -40,7 +40,7 @@ public class AuditScheduler {
             return;
         }
 
-        // 1. GỌI BLOCKCHAIN (Tuyệt đối không có @Transactional ở hàm này)
+        // 1. GỌI BLOCKCHAIN 
         String txHash;
         try {
             String timestamp = String.valueOf(Instant.now().toEpochMilli());

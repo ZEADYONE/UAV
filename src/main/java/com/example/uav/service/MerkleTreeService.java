@@ -39,7 +39,7 @@ public class MerkleTreeService {
                 String left = hashes.get(i);
                 String right = (i + 1 < hashes.size()) ? hashes.get(i + 1) : left;
 
-                // Sort trước khi băm ghép (Chuẩn OpenZeppelin)
+                // Sort trước khi băm ghép 
                 String combinedHash;
                 if (left.compareTo(right) <= 0) {
                     combinedHash = keccak256Hex(

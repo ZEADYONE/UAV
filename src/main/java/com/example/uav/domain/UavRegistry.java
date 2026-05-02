@@ -20,4 +20,8 @@ public class UavRegistry {
     private String publicAddress;
 
     private boolean isActive = true;
+
+    public String getPublicKey() {
+        return publicAddress;
+    }
 }

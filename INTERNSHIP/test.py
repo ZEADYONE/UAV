@@ -1,6 +1,5 @@
 import collections
 import collections.abc
-# Fix lỗi tương thích cho dronekit trên Python 3.10+
 collections.MutableMapping = collections.abc.MutableMapping
 
 from dronekit import connect
@@ -9,81 +8,58 @@ import requests
 import json
 import os
 
-# Thư viện mã hóa
-from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives import serialization
+import base64
+
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from cryptography.hazmat.backends import default_backend
 
-# Ethereum signing
-from eth_account import Account
-from eth_account.messages import encode_defunct
-
-# ================== CONFIG (CHUẨN DOANH NGHIỆP) ==================
-# Đọc từ biến môi trường để bảo mật, nếu không có thì dùng giá trị mặc định (để test)
+# ================== CONFIG ==================
 SPRING_BOOT_URL = os.environ.get("SPRING_BOOT_URL", "http://localhost:8080/api/uav/telemetry")
-# DRONE_ID = os.environ.get("DRONE_ID", "UAV-001")
 DRONE_ID = "UAV-001"
 
-# 🔑 Private key CỦA RIÊNG UAV (Không dùng Ganache nữa)
-# Bạn chạy script generate_key ở dưới để lấy mã điền vào đây, hoặc truyền qua biến môi trường
-# PRIVATE_KEY = os.environ.get("UAV_PRIVATE_KEY", "0x_ĐIỀN_PRIVATE_KEY_MỚI_CỦA_UAV_VÀO_ĐÂY")
-PRIVATE_KEY = "0xe74db7c256359cb98032a91225cd0cb0f9e29d26685589091b7d59df1809e94d"
-
-try:
-    acct = Account.from_key(PRIVATE_KEY)
-    WALLET_ADDRESS = acct.address
-except ValueError:
-    print("[LỖI] Private Key không hợp lệ! Vui lòng tạo khóa mới và cập nhật cấu hình.")
-    exit()
-
-# 🔐 AES-256 key (Phải đúng 32 bytes - khớp với Spring Boot)
+# Dán PRIVATE KEY (Base64) tạo từ script trên vào đây
+PRIVATE_KEY_B64 = "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg0Ndd5pDKwixkhGnE5wRT46T+p03xAcUdj/hNdkAhiAuhRANCAAQZZDY1W/kohs3mDBGDYIUnT85JAFLcgg+kKW6ky07ezq5i204QhV9nc/nppSZOW1sod0DLabY8f9QJ1qtgjQIl"
 AES_KEY = os.environ.get("AES_KEY", "12345678901234567890123456789012").encode()
+
+# Load Private Key object
+try:
+    priv_bytes = base64.b64decode(PRIVATE_KEY_B64)
+    private_key = serialization.load_der_private_key(priv_bytes, password=None, backend=default_backend())
+except Exception:
+    print("[LỖI] Private Key không hợp lệ!")
+    exit()
 
 # ================== FUNCTIONS ==================
 
-def encrypt_aes_gcm(plaintext: str):
-    """
-    Mã hóa AES-256 GCM (Không cần Padding).
-    Khớp với Cipher.getInstance("AES/GCM/NoPadding") bên Java.
-    """
-    # Khuyến nghị dùng IV 12 bytes cho GCM
+def encrypt_aes_gcm_with_aad(plaintext: str, aad: str):
+    """Mã hóa AES-GCM với AAD"""
     iv = os.urandom(12) 
-    
     cipher = Cipher(algorithms.AES(AES_KEY), modes.GCM(iv))
     encryptor = cipher.encryptor()
     
-    # GCM là stream cipher nên không cần padding
-    ciphertext = encryptor.update(plaintext.encode()) + encryptor.finalize()
+    # Nạp AAD (Chính là Drone ID)
+    encryptor.authenticate_additional_data(aad.encode('utf-8'))
     
-    # Lấy Auth Tag (16 bytes mặc định) do GCM sinh ra
+    ciphertext = encryptor.update(plaintext.encode('utf-8')) + encryptor.finalize()
     tag = encryptor.tag
-    
-    # Gộp iv và (ciphertext + tag) để Java giải mã nguyên khối
     return iv.hex() + ":" + (ciphertext + tag).hex()
 
 def sign_payload(data_string: str):
-    """Ký theo chuẩn Ethereum (ECDSA secp256k1)"""
-    message = encode_defunct(text=data_string)
-    signed_message = Account.sign_message(message, PRIVATE_KEY)
-    return signed_message.signature.hex()
+    """Ký ECDSA """
+    signature = private_key.sign(
+        data_string.encode('utf-8'),
+        ec.ECDSA(hashes.SHA256())
+    )
+    return base64.b64encode(signature).decode('utf-8')
 
 # ================== MAIN PROCESS ==================
+print(f"KHỞI ĐỘNG UAV SECURE TELEMETRY | ID: {DRONE_ID}")
 
-print("=========================================")
-print("🚀 KHỞI ĐỘNG UAV SECURE TELEMETRY 🚀")
-print(f"📡 Drone ID: {DRONE_ID}")
-print(f"🛡️ Định danh ví (Public Address): {WALLET_ADDRESS}")
-print("=========================================")
-
-try:
-    print("Đang kết nối SITL Drone...")
-    # Dùng SITL hoặc port thực tế của bạn
-    vehicle = connect('udp:0.0.0.0:14550', wait_ready=True, timeout=30)
-    print("[OK] Đã kết nối Drone thành công!")
-except Exception as e:
-    print(f"[LỖI] Không thể kết nối Drone: {e}")
-    exit()
-
-nonce_counter = int(time.time_ns())  # Dùng timestamp nanosecond làm nonce khởi đầu, đảm bảo tăng dần và duy nhất qua mỗi lần gửi
+vehicle = connect('udp:0.0.0.0:14550', wait_ready=True, timeout=30)
+nonce_counter = int(time.time_ns())
 
 try:
     while True:
@@ -91,64 +67,51 @@ try:
         loc = vehicle.location.global_relative_frame
 
         if loc.lat is None or loc.lon is None:
-            print("[WAIT] Chưa có GPS fix... Đang chờ tín hiệu vệ tinh.")
             time.sleep(2)
             continue
 
         telemetry_data = {
-            "heading": vehicle.heading if vehicle.heading else 0,  # ✅
-    "mode": str(vehicle.mode.name) if vehicle.mode else "UNKNOWN",  # ✅
             "droneId": DRONE_ID,
             "lat": round(loc.lat, 7),
             "lng": round(loc.lon, 7),
             "altitude": round(loc.alt, 2),
             "speed": round(vehicle.groundspeed, 2),
+            "heading": vehicle.heading if vehicle.heading else 0,
             "battery": vehicle.battery.level if vehicle.battery else 0,
+            "mode": str(vehicle.mode.name) if vehicle.mode else "UNKNOWN",
             "nonce": nonce_counter,
             "timestamp": int(time.time() * 1000)
         }
 
-        # 1. Chuẩn hóa JSON và Ký (ECDSA)
+        # 1. Ký dữ liệu chuẩn
         raw_json_str = json.dumps(telemetry_data, sort_keys=True, separators=(',', ':'))
-        signature = sign_payload(raw_json_str)
+        signature_b64 = sign_payload(raw_json_str)
 
-        # 2. Đóng gói Package
+        # 2. Đóng gói Két sắt (Payload + Signature)
         full_package = {
             "payload": raw_json_str, 
-            "signature": signature,
-            "address": WALLET_ADDRESS
+            "signature": signature_b64
         }
 
-        print("DAY LA TRUOC MA HOA" +json.dumps(full_package))  # In ra payload trước khi mã hóa để debug
-        # 3. Mã hóa toàn bộ Package bằng AES-GCM
-        encrypted_payload = encrypt_aes_gcm(json.dumps(full_package))
-        # 4. Gửi lên Spring Boot
-        print("DAY LA SAU KHI MA HOA" + encrypted_payload)
+        # 3. Mã hóa bằng AES-GCM, dùng DRONE_ID làm AAD
+        encrypted_payload = encrypt_aes_gcm_with_aad(json.dumps(full_package), DRONE_ID)
+        
+        # 4. Gắn DRONE_ID ra ngoài bì thư (Để Server check Whitelist trước)
+        post_data = {
+            "droneId": DRONE_ID,
+            "encryptedData": encrypted_payload
+        }
+
         try:
-            r = requests.post(
-                SPRING_BOOT_URL,
-                data=encrypted_payload,
-                headers={'Content-Type': 'text/plain'},
-                timeout=5
-            )
-
+            r = requests.post(SPRING_BOOT_URL, json=post_data, timeout=5)
             if r.status_code == 200:
-                print(f"[{time.strftime('%H:%M:%S')}] Nonce {nonce_counter} | Gửi bảo mật thành công.")
-            elif r.status_code == 401:
-                print(f"[BỊ CHẶN] Server từ chối: UAV chưa được cấp phép (Lỗi Whitelist)!")
-            elif r.status_code == 403:
-                print(f"[BỊ CHẶN] Server từ chối: Chữ ký số không hợp lệ (Lỗi ECDSA)!")
+                print(f"[{time.strftime('%H:%M:%S')}] Nonce {nonce_counter} | OK")
             else:
-                print(f"[LỖI SERVER] HTTP {r.status_code}: {r.text}")
-
+                print(f"[HTTP {r.status_code}] {r.text}")
         except Exception as e:
-            print(f"[CẢNH BÁO] Lỗi kết nối mạng đến Server: {e}")
+            print(f"[LỖI MẠNG] {e}")
 
         time.sleep(5)
 
 except KeyboardInterrupt:
-    print("\nNhận lệnh tắt... Đang dừng chương trình.")
-
-finally:
     vehicle.close()
-    print("Đã đóng kết nối với Drone an toàn.")

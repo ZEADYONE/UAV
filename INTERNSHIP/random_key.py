@@ -1,28 +1,33 @@
-from eth_account import Account
-import secrets
+# generate_standard_keys.py
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives import serialization
+import base64
 
-print("Đang đúc khóa bảo mật mới cho UAV...")
+print("Đang đúc cặp khóa ECDSA chuẩn (SECP256R1) cho UAV...")
 
-# Tạo token 32 bytes ngẫu nhiên
-priv_token = secrets.token_hex(32)
-private_key = "0x" + priv_token
-acct = Account.from_key(private_key)
+# Tạo Private Key
+private_key = ec.generate_private_key(ec.SECP256R1())
 
-print("\n==== THÔNG TIN ĐỊNH DANH UAV MỚI ====")
-print(f"🔑 PRIVATE KEY (Dán vào file uav_simulator.py):")
-print(f"   {private_key}")
+# Xuất Private Key ra chuỗi Base64
+priv_bytes = private_key.private_bytes(
+    encoding=serialization.Encoding.DER,
+    format=serialization.PrivateFormat.PKCS8,
+    encryption_algorithm=serialization.NoEncryption()
+)
+priv_b64 = base64.b64encode(priv_bytes).decode('utf-8')
+
+# Xuất Public Key ra chuỗi Base64
+public_key = private_key.public_key()
+pub_bytes = public_key.public_bytes(
+    encoding=serialization.Encoding.DER,
+    format=serialization.PublicFormat.SubjectPublicKeyInfo
+)
+pub_b64 = base64.b64encode(pub_bytes).decode('utf-8')
+
+print("\n==== THÔNG TIN ĐỊNH DANH TỐI ƯU ====")
+print(f"PRIVATE KEY (Dán vào UAV Simulator):")
+print(priv_b64)
 print("-" * 50)
-print(f"🛡️ PUBLIC ADDRESS (Thêm vào bảng uav_registry trong MySQL):")
-print(f"   {acct.address}")
+print(f"PUBLIC KEY (Lưu vào cột public_key trong bảng uav_registry MySQL):")
+print(pub_b64)
 print("=========================================\n")
-print("LƯU Ý: Giữ bí mật Private Key. Chỉ copy Public Address cho máy chủ.")
-
-# Đang đúc khóa bảo mật mới cho UAV...
-
-# ==== THÔNG TIN ĐỊNH DANH UAV MỚI ====
-# 🔑 PRIVATE KEY (Dán vào file uav_simulator.py):
-#    0xe74db7c256359cb98032a91225cd0cb0f9e29d26685589091b7d59df1809e94d
-# --------------------------------------------------
-# 🛡️ PUBLIC ADDRESS (Thêm vào bảng uav_registry trong MySQL):
-#    0xa353e3fF686D3Add4470847eB2Be98333C4d5EDf
-# =========================================

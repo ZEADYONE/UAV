@@ -65,15 +65,13 @@ public class BlockchainService {
                 BigInteger timestampBigInt = new BigInteger(timestamp);
                 byte[] rootHashBytes = Numeric.hexStringToByteArray(rootHash);
 
-                // ✅ Thêm Uint256 thứ 3 cho recordCount
                 Function function = new Function(
                                 "storeRootHash",
                                 Arrays.asList(
                                                 new Uint256(timestampBigInt),
                                                 new Bytes32(rootHashBytes),
                                                 new org.web3j.abi.datatypes.generated.Uint32(
-                                                                BigInteger.valueOf(recordCount)) // Đã sửa
-                                ),
+                                                                BigInteger.valueOf(recordCount))),
                                 Collections.emptyList());
                 String encodedFunction = FunctionEncoder.encode(function);
 
@@ -117,8 +115,7 @@ public class BlockchainService {
                                                 new TypeReference<Uint256>() {
                                                 },
                                                 new TypeReference<org.web3j.abi.datatypes.generated.Uint32>() {
-                                                } // Đã sửa
-                                ));
+                                                }));
                 String encodedFunction = FunctionEncoder.encode(function);
 
                 EthCall response = web3j.ethCall(
@@ -135,8 +132,7 @@ public class BlockchainService {
                                 "timestamp", decoded.get(0).getValue().toString(),
                                 "rootHash", rootHashStr,
                                 "submitter", decoded.get(2).getValue().toString(),
-                                "recordCount", decoded.get(4).getValue().toString() // Parse thêm recordCount
-                );
+                                "recordCount", decoded.get(4).getValue().toString());
         }
 
         public String getRootHashByTxHash(String txHash) throws Exception {

@@ -79,7 +79,6 @@ public class DashboardController {
                                 "status", isIntact ? "OK" : "TAMPERED");
         }
 
-        // ✅ THÊM API verify batch tùy ý
         @GetMapping("/check-integrity/{batchId}")
         public Map<String, Object> checkIntegrityByBatch(@PathVariable Long batchId) throws Exception {
                 AuditLog log = auditLogRepository.findById(batchId)
@@ -87,10 +86,10 @@ public class DashboardController {
 
                 List<TelemetryRecord> batch = telemetryRepo.findByBatchIdOrderByTimestampAscIdAsc(batchId);
 
-                // ✅ Tính lại Merkle Root từ dữ liệu MySQL
+                // Tính lại Merkle Root từ dữ liệu MySQL
                 String recomputedHash = merkleService.computeMerkleRoot(batch);
 
-                // ✅ Lấy hash THẬT từ blockchain theo txHash, KHÔNG dùng log.getRootHash()
+                // Lấy hash THẬT từ blockchain theo txHash, KHÔNG dùng log.getRootHash()
                 String blockchainHash = blockchainService.getRootHashByTxHash(log.getTxHash());
 
                 boolean isIntact = recomputedHash.equalsIgnoreCase(blockchainHash);

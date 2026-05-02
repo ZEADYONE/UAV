@@ -16,11 +16,6 @@ public interface TelemetryRepository extends JpaRepository<TelemetryRecord, Long
 
     List<TelemetryRecord> findAllByOrderByIdDesc();
 
-    // ❌ CŨ — không deterministic khi timestamp trùng
-    // List<TelemetryRecord> findByBatchedFalseOrderByTimestampAsc();
-    // List<TelemetryRecord> findByBatchIdOrderByTimestampAsc(Long batchId);
-
-    // ✅ MỚI — thêm Id làm tiebreaker, đảm bảo thứ tự luôn nhất quán
     List<TelemetryRecord> findByBatchedFalseOrderByTimestampAscIdAsc();
 
     List<TelemetryRecord> findByBatchIdOrderByTimestampAscIdAsc(Long batchId);

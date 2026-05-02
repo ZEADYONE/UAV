@@ -20,7 +20,6 @@ public class AuditDbService {
     private final AuditLogRepository auditLogRepo;
     private final TelemetryRepository telemetryRepo;
 
-    // Chỉ mở Transaction ở đây, thao tác thuần túy với RAM và Disk (MySQL)
     @Transactional
     public void saveAuditAndMarkRecords(List<TelemetryRecord> pending, String rootHash, String txHash) {
         AuditLog auditLog = new AuditLog();

@@ -41,7 +41,7 @@ public class TelemetryRecord {
     private Long timestamp;
 
     @Column
-    private Long batchId; // FK tới AuditLog.id
+    private Long batchId;
 
     // true = đã được gom vào Merkle batch
     private Boolean batched = false;
